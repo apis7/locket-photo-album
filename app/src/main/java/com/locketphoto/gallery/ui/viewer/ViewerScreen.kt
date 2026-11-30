@@ -45,6 +45,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.BurstMode
+import androidx.compose.ui.draw.clip
+import com.locketphoto.gallery.data.Bursts
 import androidx.compose.animation.togetherWith
 import com.locketphoto.gallery.ui.theme.Gold
 import com.locketphoto.gallery.ui.components.TwoTapTrashButton
@@ -109,6 +114,8 @@ fun ViewerScreen(
     onSetWallpaper: (MediaItem) -> Unit = {},
     /** False for a file opened from another app that isn't in the library: no star, albums, trash or edit. */
     libraryActions: Boolean = true,
+    /** Trashes several at once (burst picker). Null hides the burst button. */
+    onTrashMany: ((List<MediaItem>) -> Unit)? = null,
 ) {
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { onClose(0) }
@@ -125,6 +132,10 @@ fun ViewerScreen(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val closeThresholdPx = with(density) { 110.dp.toPx() }
+    var burstOpen by remember { mutableStateOf<List<MediaItem>?>(null) }
+    val burst = remember(items, pager.currentPage, libraryActions) {
+        if (libraryActions && onTrashMany != null) Bursts.around(items, pager.currentPage) else emptyList()
+    }
 
     SystemBarsFor(chromeVisible = chrome)
     BackHandler { onClose(pager.currentPage) }
@@ -182,6 +193,8 @@ fun ViewerScreen(
                 onInfo = { infoFor = current },
                 onSetWallpaper = if (libraryActions) ({ current?.let(onSetWallpaper) }) else null,
                 onUseAs = { current?.let { useAs(context, it) } },
+                burstCount = burst.size,
+                onBurst = { burstOpen = burst },
             )
         }
         AnimatedVisibility(
@@ -202,6 +215,27 @@ fun ViewerScreen(
                 trashKey = current?.id,
                 libraryActions = libraryActions,
             )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = burstOpen != null,
+            enter = fadeIn() + scaleIn(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.9f),
+            exit = fadeOut() + scaleOut(targetScale = 0.9f),
+        ) {
+            // Keep showing the last burst while the exit animation runs.
+            val shown = remember { mutableStateOf(emptyList<MediaItem>()) }
+            burstOpen?.let { shown.value = it }
+            if (shown.value.isNotEmpty()) {
+                BurstPicker(
+                    burst = shown.value,
+                    thumbPx = thumbPx,
+                    onTrash = { chosen ->
+                        burstOpen = null
+                        onTrashMany?.invoke(chosen)
+                    },
+                    onClose = { burstOpen = null },
+                )
             }
         }
     }
@@ -332,6 +366,8 @@ private fun TopChrome(
     onInfo: () -> Unit,
     onSetWallpaper: (() -> Unit)?,
     onUseAs: () -> Unit,
+    burstCount: Int,
+    onBurst: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -351,6 +387,25 @@ private fun TopChrome(
             }
         }
         Spacer(Modifier.weight(1f))
+        // Taken in quick succession with others: open them side by side to pick keepers.
+        AnimatedVisibility(
+            visible = burstCount > 1,
+            enter = scaleIn(spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium), initialScale = 0.3f) + fadeIn(),
+            exit = scaleOut() + fadeOut(),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBurst)
+                    .background(Color.White.copy(alpha = 0.16f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Icon(Icons.Outlined.BurstMode, "Compare photos taken together", tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(" $burstCount", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
         IconButton(onClick = onInfo) { Icon(Icons.Outlined.Info, "Details", tint = Color.White) }
         var menu by remember { mutableStateOf(false) }
         Box {

@@ -500,6 +500,7 @@ fun LocketRoot(
                                     onShare = { shareMedia(context, arrayListOf(it.uri)) },
                                     onFavorite = { ops.star(listOf(it)) },
                                     onTrash = { ops.trash(listOf(it)) },
+                                    onTrashMany = { ops.trash(it) },
                                     tagsOf = { library.tags[it.id].orEmpty() },
                                     allTags = library.allTags,
                                     albumsOf = { albumNames[it.id].orEmpty() },
